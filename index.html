@@ -782,12 +782,12 @@ S.data.home=d;
 var todo = d.docs.filter(function(x){ return x.state!=='Signed' || x.dueSoon; });
 var tAlerts = d.training.filter(function(t){ return t.state!=='Valid'; });
 m.innerHTML='<div class="head"><div><div class="eyebrow">'+esc(d.me.company)+' · '+esc(d.me.jobRole)+'</div><h1>Hi '+esc(d.me.firstName)+'</h1><p>'+(todo.length?'You have '+todo.length+' thing'+(todo.length>1?'s':'')+' to sign before your next shift.':'You are all signed up to date.')+'</p></div></div>'+
-((d.nextShifts||[]).length?(function(s){ return '<button class="next" id="nextsh"><div class="sd"><span>'+esc(dayName(s.date))+'</span><b class="num">'+dayNum(s.date)+'</b></div><div class="grow"><div class="eyebrow" style="color:var(--gold)">Next shift'+(s.date===toYmd(new Date())?', today':'')+'</div><div class="t num">'+esc(s.start+' to '+s.end)+'</div><div class="s">'+esc(s.role||'')+(d.nextShifts.length>1?' · then '+esc(dayName(d.nextShifts[1].date))+' '+esc(d.nextShifts[1].start):'')+'</div></div></button>'; })(d.nextShifts[0]):'')+
+((d.nextShifts||[]).length?(function(s){ return '<button class="next" id="nextsh"><div class="sd"><span>'+esc(dayName(s.date))+'</span><b class="num">'+dayNum(s.date)+'</b></div><div class="grow"><div class="eyebrow" style="color:var(--gold)">Next shift'+(s.date===toYmd(new Date())?', today':'')+'</div><div class="t num">'+esc(s.start+' to '+s.end)+'</div><div class="s">'+esc(s.role||'')+(d.nextShifts.length>1?' · then '+esc(dayName(d.nextShifts[1].date))+' '+esc(d.nextShifts[1].start):'')+'</div></div></button>'; })(d.nextShifts[0]):'')+homeShiftList(d)+
 contractBanner(d)+homeMoneyPanel(d)+homeWorkPanels(d)+'<div class="grid g2"><div class="panel"><div class="sec-h"><h2>To do</h2><span class="chip '+(todo.length?'red':'grn')+'">'+todo.length+'</span></div>'+
 (todo.length?'<ul class="list">'+todo.map(function(x){ return '<li><span class="dot red"></span><div class="grow"><div class="t">'+esc(x.code+' '+x.title)+'</div><div class="s">'+(x.state==='Updated'?'Updated to v'+esc(x.version)+(x.changeNote?': '+esc(x.changeNote):''):x.dueSoon?'Re-sign by '+fmt(x.expiresAt):'Read and sign')+'</div></div><button class="btn sm pri" data-read="'+esc(x.code)+'">Read</button></li>'; }).join('')+'</ul>':'<div class="pad hint">Nothing to sign. Nice work.</div>')+'</div>'+
 '<div class="panel"><div class="sec-h"><h2>My training</h2></div>'+(d.training.length?'<ul class="list">'+d.training.map(function(t){ return '<li><div class="grow"><div class="t">'+esc(t.name)+'</div><div class="s">'+(t.expires?'Expires '+fmt(t.expires):'Completed '+fmt(t.completed))+'</div></div>'+trainChip(t.state)+'</li>'; }).join('')+'</ul>':'<div class="pad hint">No training recorded yet. Your manager adds it here when you complete a course.</div>')+
 (tAlerts.length?'<div class="pad hint">Your manager has been told about anything due and will book it.</div>':'')+'</div></div>';
-if ($('#nextsh')) $('#nextsh').onclick=function(){ go('myrota'); };
+if ($('#nextsh')) $('#nextsh').onclick=function(){ go('myrota'); }; if ($('#allsh')) $('#allsh').onclick=function(){ go('myrota'); };
 bindWorkPanels(m, function(){ VIEWS.home(); }); bindHomeMoney(); bindContractBanner(function(){ VIEWS.home(); });
 m.querySelectorAll('[data-read]').forEach(function(b){ b.onclick=function(){ reader(b.dataset.read, function(){ VIEWS.home(); }); }; });
 }).catch(function(e){ m.innerHTML=errBox(e); });
@@ -1001,9 +1001,21 @@ call(action,{id:id, approve:approve, note:note}).then(function(r){ toast(approve
 act('[data-ha]','decideHoliday',true); act('[data-hd]','decideHoliday',false); act('[data-ra]','decideRequest',true); act('[data-rd]','decideRequest',false);
 }
 function fmtRange(a,b){ return a===b?dayName(a,true):pYmd(a).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})+' to '+pYmd(b).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'}); }
+function shiftHrs(s){ if(s.hours!=null&&s.hours!=='') return Number(s.hours)||0; var f=function(t){ var m=/^(\d{1,2}):(\d{2})/.exec(t||''); return m?(+m[1])*60+(+m[2]):0; }, x=f(s.start), y=f(s.end); if(y<=x) y+=1440; return Math.max(0,(y-x-(Number(s.breakMins)||0))/60); }
+function upcomingShifts(list){ var t=toYmd(new Date()); return (list||[]).filter(function(s){ return s && s.date>=t; }).sort(function(a,b){ return a.date<b.date?-1:a.date>b.date?1:(a.start<b.start?-1:1); }); }
+function homeShiftList(d){
+var up=upcomingShifts(d.nextShifts); if(up.length<2) return '';
+return '<div class="panel" style="margin-bottom:14px"><div class="sec-h"><h2>My shifts</h2><button class="btn sm" id="allsh">Full rota</button></div><ul class="list">'+up.slice(0,8).map(function(s){ return '<li class="sc"><div class="sd"><span>'+esc(dayName(s.date))+'</span><b class="num">'+dayNum(s.date)+'</b></div><div class="grow"><div class="t num">'+esc(s.start+' to '+s.end)+' <span class="hint">'+hrs(shiftHrs(s))+'</span></div><div class="s">'+esc(s.role||'')+(s.date===toYmd(new Date())?' · today':'')+'</div></div></li>'; }).join('')+'</ul></div>';
+}
 VIEWS.myrota = function(){
 var m=$('#main'); busy(m);
-call('myRota',{}).then(drawMyRota).catch(function(e){ m.innerHTML=errBox(e); });
+Promise.all([call('myRota',{}), call('myHome',{}).catch(function(){ return null; })]).then(function(r){
+var d=r[0], hm=r[1], have={};
+(d.shifts||[]).forEach(function(s){ have[s.date+' '+s.start]=1; });
+upcomingShifts(hm&&hm.nextShifts).forEach(function(s){ if(!have[s.date+' '+s.start]){ have[s.date+' '+s.start]=1; d.shifts.push({id:s.id||'', date:s.date, start:s.start, end:s.end, role:s.role||'', notes:s.notes||'', hours:shiftHrs(s), pending:s.pending||''}); } });
+d.shifts.sort(function(a,b){ return a.date<b.date?-1:a.date>b.date?1:(a.start<b.start?-1:1); });
+drawMyRota(d);
+}).catch(function(e){ m.innerHTML=errBox(e); });
 };
 function drawMyRota(d){
 S.data.myrota=d; var m=$('#main'), today=toYmd(new Date());
@@ -1011,7 +1023,7 @@ var up=d.shifts.filter(function(s){ return s.date>=today; }), wk={};
 up.forEach(function(s){ var w=monday(s.date); (wk[w]=wk[w]||[]).push(s); });
 var a=d.allowance||{};
 var shiftCard=function(s, open){ return '<li class="sc"><div class="sd"><span>'+esc(dayName(s.date))+'</span><b class="num">'+dayNum(s.date)+'</b></div><div class="grow"><div class="t num">'+esc(s.start+' to '+s.end)+' <span class="hint">'+hrs(s.hours)+'</span></div><div class="s">'+esc(s.role||'')+(s.notes?' · '+esc(s.notes):'')+'</div></div>'+
-(s.pending?'<span class="chip amb">Request sent</span>':open?'<button class="btn sm pri" data-claim="'+s.id+'">Pick up</button>':'<button class="btn sm" data-cant="'+s.id+'">Can\'t make it</button>')+'</li>'; };
+(s.pending?'<span class="chip amb">Request sent</span>':open?'<button class="btn sm pri" data-claim="'+s.id+'">Pick up</button>':s.id?'<button class="btn sm" data-cant="'+s.id+'">Can\'t make it</button>':'')+'</li>'; };
 m.innerHTML='<div class="head"><div><div class="eyebrow">'+esc(S.me.company)+'</div><h1>My rota</h1><p>Your published shifts. You are emailed every time the rota changes.</p></div></div>'+
 '<div class="grid g2"><div>'+
 (Object.keys(wk).length?Object.keys(wk).sort().map(function(w){ var h=wk[w].reduce(function(x,s){ return x+s.hours; },0); return '<div class="panel" style="margin-bottom:14px"><div class="sec-h"><h2>Week of '+esc(pYmd(w).toLocaleDateString('en-GB',{day:'numeric',month:'short'}))+'</h2><span class="chip num">'+hrs(h)+'</span></div><ul class="list">'+wk[w].map(function(s){ return shiftCard(s,false); }).join('')+'</ul></div>'; }).join('')
