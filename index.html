@@ -1004,7 +1004,7 @@ function fmtRange(a,b){ return a===b?dayName(a,true):pYmd(a).toLocaleDateString(
 function shiftHrs(s){ if(s.hours!=null&&s.hours!=='') return Number(s.hours)||0; var f=function(t){ var m=/^(\d{1,2}):(\d{2})/.exec(t||''); return m?(+m[1])*60+(+m[2]):0; }, x=f(s.start), y=f(s.end); if(y<=x) y+=1440; return Math.max(0,(y-x-(Number(s.breakMins)||0))/60); }
 function upcomingShifts(list){ var t=toYmd(new Date()); return (list||[]).filter(function(s){ return s && s.date>=t; }).sort(function(a,b){ return a.date<b.date?-1:a.date>b.date?1:(a.start<b.start?-1:1); }); }
 function homeShiftList(d){
-var up=upcomingShifts(d.nextShifts); if(up.length<2) return '';
+var up=(d.nextShifts||[]).slice().sort(function(a,b){ return a.date<b.date?-1:a.date>b.date?1:(a.start<b.start?-1:1); }); if(up.length<2) return '';
 return '<div class="panel" style="margin-bottom:14px"><div class="sec-h"><h2>My shifts</h2><button class="btn sm" id="allsh">Full rota</button></div><ul class="list">'+up.slice(0,8).map(function(s){ return '<li class="sc"><div class="sd"><span>'+esc(dayName(s.date))+'</span><b class="num">'+dayNum(s.date)+'</b></div><div class="grow"><div class="t num">'+esc(s.start+' to '+s.end)+' <span class="hint">'+hrs(shiftHrs(s))+'</span></div><div class="s">'+esc(s.role||'')+(s.date===toYmd(new Date())?' · today':'')+'</div></div></li>'; }).join('')+'</ul></div>';
 }
 VIEWS.myrota = function(){
@@ -1012,14 +1012,15 @@ var m=$('#main'); busy(m);
 Promise.all([call('myRota',{}), call('myHome',{}).catch(function(){ return null; })]).then(function(r){
 var d=r[0], hm=r[1], have={};
 (d.shifts||[]).forEach(function(s){ have[s.date+' '+s.start]=1; });
-upcomingShifts(hm&&hm.nextShifts).forEach(function(s){ if(!have[s.date+' '+s.start]){ have[s.date+' '+s.start]=1; d.shifts.push({id:s.id||'', date:s.date, start:s.start, end:s.end, role:s.role||'', notes:s.notes||'', hours:shiftHrs(s), pending:s.pending||''}); } });
+var hs=(hm&&hm.nextShifts)||[]; if(hs.length){ d.cutoff=hs.map(function(s){ return s.date; }).sort()[0]; }
+hs.forEach(function(s){ if(!have[s.date+' '+s.start]){ have[s.date+' '+s.start]=1; d.shifts.push({id:s.id||'', date:s.date, start:s.start, end:s.end, role:s.role||'', notes:s.notes||'', hours:shiftHrs(s), pending:s.pending||''}); } });
 d.shifts.sort(function(a,b){ return a.date<b.date?-1:a.date>b.date?1:(a.start<b.start?-1:1); });
 drawMyRota(d);
 }).catch(function(e){ m.innerHTML=errBox(e); });
 };
 function drawMyRota(d){
 S.data.myrota=d; var m=$('#main'), today=toYmd(new Date());
-var up=d.shifts.filter(function(s){ return s.date>=today; }), wk={};
+var cut=(d.cutoff&&d.cutoff<today)?d.cutoff:today, up=d.shifts.filter(function(s){ return s.date>=cut; }), wk={};
 up.forEach(function(s){ var w=monday(s.date); (wk[w]=wk[w]||[]).push(s); });
 var a=d.allowance||{};
 var shiftCard=function(s, open){ return '<li class="sc"><div class="sd"><span>'+esc(dayName(s.date))+'</span><b class="num">'+dayNum(s.date)+'</b></div><div class="grow"><div class="t num">'+esc(s.start+' to '+s.end)+' <span class="hint">'+hrs(s.hours)+'</span></div><div class="s">'+esc(s.role||'')+(s.notes?' · '+esc(s.notes):'')+'</div></div>'+
