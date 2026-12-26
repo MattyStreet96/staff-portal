@@ -2077,7 +2077,7 @@ add('rota','Rota','rota'); if(hasMod('timesheets')&&!hasMod('rota')) t.push(['ti
 if(hasMod('staff')) t.push(['staff','Staff']); else if(hasMod('absence')) t.push(['absence','Absence']);
 add('contracts','Contracts','contracts');
 add('docs','Documents','docs'); if(hasMod('mgrdocs')&&!hasMod('docs')) t.push(['mgrdocs','Manager files']); if(hasMod('training')) t.push(['training','Training']); else if(hasMod('conduct')) t.push(['conduct','Conduct']);
-add('moneyreport','Takings reports','cashreview'); add('money','Money','money'); add('marketing','Marketing','marketing'); if(hasMod('admin')) t.push(['access','Access']);
+add('moneyreport','Takings reports','cashreview'); add('alphamoney','Alpha takings','cashreview'); add('money','Money','money'); add('marketing','Marketing','marketing'); if(hasMod('admin')) t.push(['access','Access']);
 if(isMgr()) t.push(['home','My portal'],['myrota','My rota and holiday'],['me','My details']); else t=t.concat([['myrota','My rota and holiday'],['mydocs','My documents'],['mytraining','My training'],['me','My details']]);
 return t;
 }
@@ -3120,6 +3120,44 @@ function alphaSetup(){
   '.at-b{padding:0 16px 12px}.at-done{opacity:.6}#alpha_dash .list li{display:flex;gap:12px;align-items:center}'+
   '@media (max-width:760px){.at-row{flex-wrap:wrap}.at-f{min-width:0;width:100%;text-align:left}.at-b .tbl{font-size:13px}}';
   document.head.appendChild(s); })();
+/* ============ ALPHA TAKINGS (Alpha is the till) ============ */
+VIEW_MOD.alphamoney='cashreview';
+S.am = S.am || {};
+function amTbl(rows, head, fn){ return rows.length?'<div class="tbl-wrap"><table class="tbl"><thead><tr>'+head.map(function(h,i){ return '<th'+(i?' class="num"':'')+'>'+h+'</th>'; }).join('')+'</tr></thead><tbody>'+rows.map(fn).join('')+'</tbody></table></div>':'<p class="hint pad" style="margin:0">Nothing in this range.</p>'; }
+VIEWS.alphamoney = function(){
+  var m=$('#main'); busy(m); var t=toYmd(new Date()), from=S.am.from||t, to=S.am.to||t;
+  call('alphaMoney',{from:from,to:to,fresh:!!S.am.fresh}).then(drawAlphaMoney).catch(function(e){ m.innerHTML='<div class="head"><div><div class="eyebrow">Alpha Flow</div><h1>Alpha takings</h1></div></div>'+errBox(e); });
+  S.am.fresh=false;
+};
+function drawAlphaMoney(d){
+  var m=$('#main');
+  if(!d.connected){ m.innerHTML='<div class="head"><div><div class="eyebrow">Alpha Flow</div><h1>Alpha takings</h1></div></div>'+atNotConnected(d); bindAlphaSet(m); return; }
+  var T=d.totals, mk=Object.keys(d.methods).sort(function(a,b){ return d.methods[b]-d.methods[a]; }), admin=S.me.access==='Admin';
+  var kpi='<div class="board"><div class="hi"><b class="num">'+gbp0(T.taken)+'</b><span>Taken in Alpha</span></div>'+mk.map(function(k){ return '<div><b class="num">'+gbp0(d.methods[k])+'</b><span>'+esc(k)+'</span></div>'; }).join('')+
+    (T.refunds?'<div class="warn"><b class="num">'+gbp0(T.refunds)+'</b><span>Refunded</span></div>':'')+(d.full?'<div><b class="num">'+gbp0(T.discounts)+'</b><span>Discounts given</span></div>':'')+'</div>';
+  var daysT=amTbl(d.days,['Day'].concat(mk).concat(['Refunds','Total']),function(r){ return '<tr><td>'+esc(dayName(r.date,true))+'</td>'+mk.map(function(k){ return '<td class="num">'+(r.methods[k]?gbp(r.methods[k]):'')+'</td>'; }).join('')+'<td class="num">'+(r.refunds?gbp(r.refunds):'')+'</td><td class="num"><b>'+gbp(r.total-r.refunds)+'</b></td></tr>'; });
+  var bal=d.full?'<div class="panel" style="margin-top:14px"><div class="sec-h"><h2>Balances to chase</h2><span class="chip'+(d.balances.length?' amb':'')+'">'+d.balances.length+' bookings · '+gbp0(d.balances.reduce(function(a,b){ return a+b.due; },0))+'</span></div>'+
+    '<p class="hint pad" style="margin:0">Upcoming sessions in the next 60 days with money still owed in Alpha.'+(d.liveFrom?' Bookings moved over from BMI before '+esc(dayName(d.liveFrom,true))+' are left out'+(d.movedBalances?' ('+d.movedBalances+' hidden)':'')+' because they were paid in BMI.':' <b>Set the Alpha go-live date</b> so bookings moved over from BMI (already paid there) stop showing as owed.')+'</p>'+
+    amTbl(d.balances,['Session','Bill','Booked by','Total','Paid','Owed'],function(b){ return '<tr><td>'+esc(dayName(b.date,true))+' '+esc(b.time)+'</td><td class="num">'+esc(b.bill)+'</td><td class="num" style="text-align:left">'+esc(b.name)+'</td><td class="num">'+gbp(b.total)+'</td><td class="num">'+gbp(b.paid)+'</td><td class="num"><b>'+gbp(b.due)+'</b></td></tr>'; })+'</div>':'';
+  var nm=function(r){ return '<tr><td>'+esc(r.name)+'</td><td class="num">'+r.n+'</td><td class="num">'+gbp(r.amount)+'</td></tr>'; };
+  var more=d.full?'<div class="grid2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:14px">'+
+    '<div class="panel"><div class="sec-h"><h2>Sold by product</h2></div><p class="hint pad" style="margin:0">Sessions in this range, by product.</p>'+amTbl(d.products,['Product','Qty','Value'],nm)+'</div>'+
+    '<div class="panel"><div class="sec-h"><h2>By tag</h2></div>'+amTbl(d.tags,['Tag','Qty','Value'],nm)+'</div>'+
+    '<div class="panel"><div class="sec-h"><h2>Discounts</h2></div>'+amTbl(d.discounts,['Discount','Bookings','Amount'],nm)+'</div>'+
+    '<div class="panel"><div class="sec-h"><h2>Refunds</h2></div>'+amTbl(Object.keys(d.refunds).map(function(k){ return {name:k,n:'',amount:d.refunds[k]}; }),['Method','','Amount'],nm)+'</div></div>':'';
+  m.innerHTML='<div class="head"><div><div class="eyebrow">Alpha Flow · updated '+hm(d.fetchedAt)+'</div><h1>Alpha takings</h1><p>Money taken through Alpha by payment method, by the day it was paid. Use it to check the cash up against the till.</p></div>'+
+    '<div class="acts"><input class="inp" type="date" id="am_from" value="'+d.from+'" style="width:auto"><input class="inp" type="date" id="am_to" value="'+d.to+'" style="width:auto"><button class="btn" id="am_wk">Last 7 days</button><button class="btn" id="am_ref">Refresh</button>'+(admin?'<button class="btn" id="am_live">Go-live date</button>':'')+'</div></div>'+
+    kpi+'<div class="panel" style="margin-top:14px"><div class="sec-h"><h2>By day</h2></div>'+daysT+'</div>'+bal+more;
+  var go2=function(f,t){ S.am.from=f; S.am.to=t; VIEWS.alphamoney(); };
+  $('#am_from').onchange=$('#am_to').onchange=function(){ var f=$('#am_from').value, t=$('#am_to').value; if(f&&t) go2(f,t); };
+  $('#am_wk').onclick=function(){ var t=toYmd(new Date()); go2(atAddDays(t,-6),t); };
+  $('#am_ref').onclick=function(){ S.am.fresh=true; VIEWS.alphamoney(); };
+  if($('#am_live')) $('#am_live').onclick=function(){
+    var v=prompt('Day Alpha became the till (YYYY-MM-DD). Leave blank to clear.', d.liveFrom||toYmd(new Date()));
+    if(v===null) return; v=v.trim(); if(v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) return toast('Use the format 2026-12-27');
+    call('alphaLiveFrom',{save:true,date:v}).then(function(){ toast('Saved'); S.am.fresh=true; VIEWS.alphamoney(); }).catch(function(e){ toast(e.message); });
+  };
+}
 function reader(code, after, offline){
 var el=document.createElement('div'); el.className='sheet';
 var who = offline?offline.name:(S.me.firstName+' '+S.me.lastName);
