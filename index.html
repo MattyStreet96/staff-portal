@@ -3158,6 +3158,38 @@ function drawAlphaMoney(d){
     call('alphaLiveFrom',{save:true,date:v}).then(function(){ toast('Saved'); S.am.fresh=true; VIEWS.alphamoney(); }).catch(function(e){ toast(e.message); });
   };
 }
+/* ---- Track rules on Today on track: staff needed and junior/adult mix warning ---- */
+(function(){
+  var base=drawOnTrack;
+  drawOnTrack=function(d){
+    base(d); if(!d||!d.connected) return; var m=$('#main'), t=d.totals, R=d.rules||{};
+    var bd=m.querySelector('.board');
+    if(bd){ if(R.set) bd.insertAdjacentHTML('beforeend','<div><b class="num">'+t.staffPeak+'</b><span>'+esc(R.role)+'s needed at peak</span></div>');
+      if(t.mixes) bd.insertAdjacentHTML('beforeend','<div class="warn"><b class="num">'+t.mixes+'</b><span>Adults and juniors mixed</span></div>'); }
+    d.sessions.forEach(function(s,i){ var row=m.querySelector('[data-ats="'+i+'"] .at-chips'); if(!row) return;
+      var h=''; if(s.mix) h+='<span class="chip red">Adults and juniors together</span>'; if(s.family) h+='<span class="chip">Family</span>';
+      if(s.staffNeeded) h+='<span class="chip">'+s.staffNeeded+' '+esc(R.role)+(s.staffNeeded>1?'s':'')+'</span>';
+      row.insertAdjacentHTML('beforeend',h); });
+    var acts=m.querySelector('.head .acts'); if(acts && (S.me.access==='Admin'||hasMod('rota')||hasMod('dashboard'))){
+      acts.insertAdjacentHTML('beforeend','<button class="btn" id="at_rules">Track rules</button>'); $('#at_rules').onclick=alphaRulesSheet; }
+  };
+})();
+function alphaRulesSheet(){
+  var sh=sheetOpen('<div class="sheet-in" role="dialog" style="max-width:560px"><div class="sheet-h"><div><div class="eyebrow">Alpha Flow</div><h2>Track rules</h2></div><button class="btn sm" id="x" style="margin-left:auto">Close</button></div>'+
+    '<div class="sheet-b pad form" id="arf"><p class="hint wide" style="margin:0">Loading...</p></div><div class="sheet-f"><button class="btn pri" id="ar_go" disabled>Save</button></div></div>'), el=sh.el;
+  call('alphaRules',{}).then(function(r){
+    var dis=r.canEdit?'':' disabled';
+    $('#arf',el).innerHTML='<p class="hint wide" style="margin:0">Used on Today on track to show how many staff each session needs, and to warn when adults and juniors are booked on track together.'+(r.updatedAt?' Last changed by '+esc(r.updatedBy)+' on '+fmt(r.updatedAt)+'.':'')+(r.canEdit?'':' Only managers who run the rota can change these.')+'</p>'+
+      '<label class="f">Staff role<input class="inp" id="ar_role" value="'+esc(r.role)+'"'+dis+'></label>'+
+      '<label class="f">1 per how many drivers<input class="inp" type="number" min="0" id="ar_per" value="'+(r.perDrivers||'')+'" placeholder="e.g. 10"'+dis+'><span class="hint">Leave blank to switch off.</span></label>'+
+      '<label class="f">Minimum per session<input class="inp" type="number" min="0" id="ar_min" value="'+(r.minStaff||'')+'" placeholder="e.g. 1"'+dis+'></label>'+
+      '<label class="f wide">Adult categories in Alpha<input class="inp" id="ar_ad" value="'+esc(r.adultCats)+'"'+dis+'><span class="hint">Comma separated. Every other category counts as junior.</span></label>'+
+      '<label class="f wide">Family booking words<input class="inp" id="ar_fam" value="'+esc(r.familyWords)+'"'+dis+'><span class="hint">If the session name contains one of these, adults and juniors together is allowed.</span></label><div class="wide" id="armsg"></div>';
+    var b=$('#ar_go',el); b.disabled=!r.canEdit;
+    b.onclick=function(){ b.disabled=true; call('alphaRules',{save:true,role:$('#ar_role',el).value,perDrivers:$('#ar_per',el).value,minStaff:$('#ar_min',el).value,adultCats:$('#ar_ad',el).value,familyWords:$('#ar_fam',el).value})
+      .then(function(){ toast('Track rules saved'); sh.close?sh.close():el.remove(); if(S.view==='ontrack') VIEWS.ontrack(); }).catch(function(e){ b.disabled=false; $('#armsg',el).innerHTML=errBox(e); }); };
+  }).catch(function(e){ $('#arf',el).innerHTML=errBox(e); });
+}
 function reader(code, after, offline){
 var el=document.createElement('div'); el.className='sheet';
 var who = offline?offline.name:(S.me.firstName+' '+S.me.lastName);
