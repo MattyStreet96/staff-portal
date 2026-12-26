@@ -2074,7 +2074,7 @@ var t=[], add=function(v,l,m){ if(!m||hasMod(m)) t.push([v,l]); };
 add('dash','Dashboard','dashboard'); if(!isMgr()) t.push(['home','Home']);
 add('ontrack','Today on track','dashboard'); add('tasks','Tasks','tasks'); t.push(['checks','Checks']); add('cashup','Cash up','cashup'); add('vouchers','Vouchers','cashup'); t.push(['incidents','Incidents']); add('garage','Garage','garage');
 add('rota','Rota','rota'); if(hasMod('timesheets')&&!hasMod('rota')) t.push(['timesheets','Timesheets']);
-if(hasMod('staff')) t.push(['staff','Staff']); else if(hasMod('absence')) t.push(['absence','Absence']);
+if(hasMod('staff')) t.push(['staff','Staff'],['teamperf','Team performance']); else if(hasMod('absence')) t.push(['absence','Absence']);
 add('contracts','Contracts','contracts');
 add('docs','Documents','docs'); if(hasMod('mgrdocs')&&!hasMod('docs')) t.push(['mgrdocs','Manager files']); if(hasMod('training')) t.push(['training','Training']); else if(hasMod('conduct')) t.push(['conduct','Conduct']);
 add('moneyreport','Takings reports','cashreview'); add('alphamoney','Alpha takings','cashreview'); add('money','Money','money'); add('marketing','Marketing','marketing'); if(hasMod('admin')) t.push(['access','Access']);
@@ -2083,8 +2083,8 @@ return t;
 }
 var NAV_GROUPS=[
 ['g_ops','Operations',['ontrack','tasks','checks','incidents','garage']],
-['g_money','Money',['cashup','vouchers','moneyreport','money']],
-['g_mgmt','Management',['rota','timesheets','staff','absence','contracts','docs','mgrdocs','training','conduct','access']],
+['g_money','Money',['cashup','vouchers','moneyreport','alphamoney','money']],
+['g_mgmt','Management',['rota','timesheets','staff','teamperf','absence','contracts','docs','mgrdocs','training','conduct','access']],
 ['g_mkt','Marketing',['marketing']],
 ['g_me','Me',['home','myrota','mydocs','mytraining','me']]
 ];
@@ -3189,6 +3189,52 @@ function alphaRulesSheet(){
     b.onclick=function(){ b.disabled=true; call('alphaRules',{save:true,role:$('#ar_role',el).value,perDrivers:$('#ar_per',el).value,minStaff:$('#ar_min',el).value,adultCats:$('#ar_ad',el).value,familyWords:$('#ar_fam',el).value})
       .then(function(){ toast('Track rules saved'); sh.close?sh.close():el.remove(); if(S.view==='ontrack') VIEWS.ontrack(); }).catch(function(e){ b.disabled=false; $('#armsg',el).innerHTML=errBox(e); }); };
   }).catch(function(e){ $('#arf',el).innerHTML=errBox(e); });
+}
+/* ============ TEAM PERFORMANCE (Alpha timing, upsells, discounts by who was clocked in) ============ */
+VIEW_MOD.teamperf='staff';
+S.tp = S.tp || {};
+VIEWS.teamperf = function(){
+  var m=$('#main'); busy(m); var t=toYmd(new Date());
+  call('alphaPerformance',{from:S.tp.from||atAddDays(t,-27),to:S.tp.to||t,fresh:!!S.tp.fresh}).then(drawTeamPerf).catch(function(e){ m.innerHTML='<div class="head"><div><div class="eyebrow">Alpha Flow</div><h1>Team performance</h1></div></div>'+errBox(e); });
+  S.tp.fresh=false;
+};
+function tpSort(list,k,desc){ return list.slice().sort(function(a,b){ return desc?b[k]-a[k]:a[k]-b[k]; }); }
+function drawTeamPerf(d){
+  var m=$('#main'); if(!d.connected){ m.innerHTML='<div class="head"><div><h1>Team performance</h1></div></div>'+atNotConnected(d); bindAlphaSet(m); return; }
+  var T=d.team, C=d.cfg, admin=S.me.access==='Admin';
+  var timing=tpSort(d.people.filter(function(p){ return p.sessions; }),'vsOthers',true);
+  var sales=tpSort(d.people.filter(function(p){ return p.bookings>0; }),'upsellPer',true);
+  var disc=tpSort(d.people.filter(function(p){ return p.bookings>0; }),'discountPct',true);
+  var flagT=function(p){ return p.enough && p.vsOthers>=2; }, flagD=function(p){ return p.bookings>=10 && p.discountPct>Math.max(T.discountPct*1.5,T.discountPct+3); };
+  var tw=function(rows,head,fn){ return rows.length?'<div class="tbl-wrap"><table class="tbl"><thead><tr>'+head.map(function(h,i){ return '<th'+(i?' class="num"':'')+'>'+h+'</th>'; }).join('')+'</tr></thead><tbody>'+rows.map(fn).join('')+'</tbody></table></div>':'<p class="hint pad" style="margin:0">No data in this range yet.</p>'; };
+  var nm=function(p,flag,why){ return '<td><b>'+esc(p.name)+'</b><div class="hint">'+esc(p.role||'')+'</div>'+(flag?'<span class="chip red">'+why+'</span>':'')+'</td>'; };
+  m.innerHTML='<div class="head"><div><div class="eyebrow">Alpha Flow · updated '+hm(d.fetchedAt)+'</div><h1>Team performance</h1><p>Each session start and till booking from Alpha is matched to the staff clocked in at that moment. Alpha does not record which person did what, so read these as patterns over time, not proof about one session.</p></div>'+
+    '<div class="acts"><input class="inp" type="date" id="tp_from" value="'+d.from+'" style="width:auto"><input class="inp" type="date" id="tp_to" value="'+d.to+'" style="width:auto"><button class="btn" id="tp_ref">Refresh</button>'+(admin?'<button class="btn" id="tp_set">Settings</button>':'')+'</div></div>'+
+    '<div class="board"><div class="hi"><b class="num">'+T.sessions+'</b><span>Sessions started</span></div><div><b class="num">'+T.avgDelay+'m</b><span>Average late start</span></div><div class="'+(T.latePct>20?'warn':'')+'"><b class="num">'+T.latePct+'%</b><span>Late by over '+C.onTime+' min</span></div>'+
+    '<div><b class="num">'+T.tillBookings+'</b><span>Till bookings</span></div><div><b class="num">'+gbp(T.upsellPer)+'</b><span>Upsell per booking</span></div><div><b class="num">'+T.discountRate+'%</b><span>Bookings discounted</span></div><div><b class="num">'+T.discountPct+'%</b><span>Discount of sales</span></div></div>'+
+    '<div class="panel" style="margin-top:14px"><div class="sec-h"><h2>Sessions on time</h2></div><p class="hint pad" style="margin:0">"Against others" is how much later sessions start when this person is on, compared with when they are not. Flagged at 2 minutes or more once they have worked '+C.minSessions+'+ sessions.</p>'+
+      tw(timing,['Staff','Sessions','Avg late','Late %','Against others'],function(p){ return '<tr>'+nm(p,flagT(p),'Sessions run later')+'<td class="num">'+p.sessions+(p.enough?'':' <span class="hint">few</span>')+'</td><td class="num">'+p.avgDelay+'m</td><td class="num">'+p.latePct+'%</td><td class="num"><b'+(p.vsOthers>0?' style="color:var(--red)"':'')+'>'+(p.vsOthers>0?'+':'')+p.vsOthers+'m</b></td></tr>'; })+'</div>'+
+    '<div class="panel" style="margin-top:14px"><div class="sec-h"><h2>Upsells</h2></div><p class="hint pad" style="margin:0">Extras on till bookings: anything that is not a track session (balaclavas, gloves and so on) plus products tagged as upsells.'+(T.onlineSkipped?' '+T.onlineSkipped+' online bookings left out.':'')+'</p>'+
+      tw(sales,['Staff','Bookings','With upsell','Upsell £','Per booking'],function(p){ return '<tr>'+nm(p)+'<td class="num">'+p.bookings+'</td><td class="num">'+p.upsellRate+'%</td><td class="num">'+gbp(p.upsell)+'</td><td class="num"><b>'+gbp(p.upsellPer)+'</b></td></tr>'; })+'</div>'+
+    '<div class="panel" style="margin-top:14px"><div class="sec-h"><h2>Discounts</h2></div><p class="hint pad" style="margin:0">Flagged when someone gives well over the team rate (team: '+T.discountPct+'% of sales) across 10+ bookings.</p>'+
+      tw(disc,['Staff','Bookings','Discounted','Discount £','% of sales'],function(p){ return '<tr>'+nm(p,flagD(p),'High discounts')+'<td class="num">'+p.bookings+'</td><td class="num">'+p.discountRate+'%</td><td class="num">'+gbp(p.discount)+'</td><td class="num"><b>'+p.discountPct+'%</b></td></tr>'; })+'</div>'+
+    '<div class="panel" style="margin-top:14px"><div class="sec-h"><h2>Latest starts</h2></div>'+tw(d.worst,['Session','Late by','Staff on'],function(s){ return '<tr><td>'+esc(dayName(s.date,true))+' '+esc(s.time)+'<div class="hint">'+esc(s.activity)+'</div></td><td class="num"><b>'+s.delay+'m</b></td><td class="num" style="text-align:left">'+esc(s.staff.join(', ')||'Nobody clocked in')+'</td></tr>'; })+'</div>';
+  var go2=function(){ S.tp.from=$('#tp_from').value; S.tp.to=$('#tp_to').value; VIEWS.teamperf(); };
+  $('#tp_from').onchange=$('#tp_to').onchange=go2; $('#tp_ref').onclick=function(){ S.tp.fresh=true; VIEWS.teamperf(); };
+  if($('#tp_set')) $('#tp_set').onclick=tpSettings;
+}
+function tpSettings(){
+  var sh=sheetOpen('<div class="sheet-in" role="dialog" style="max-width:600px"><div class="sheet-h"><div><div class="eyebrow">Team performance</div><h2>Settings</h2></div><button class="btn sm" id="x" style="margin-left:auto">Close</button></div><div class="sheet-b pad form" id="tpf"><p class="hint wide">Loading...</p></div><div class="sheet-f"><button class="btn pri" id="tp_go" disabled>Save</button></div></div>'), el=sh.el;
+  call('alphaPerfSettings',{}).then(function(c){
+    var box=function(id,sel){ return '<div class="mods">'+c.roles.map(function(r){ return '<label class="mod"><input type="checkbox" data-'+id+' value="'+esc(r)+'"'+(sel.indexOf(r)>=0?' checked':'')+'><b>'+esc(r)+'</b></label>'; }).join('')+'</div>'; };
+    $('#tpf',el).innerHTML='<label class="f">Company on the clock<input class="inp" id="tp_co" value="'+esc(c.company)+'"></label><label class="f">On time means within (minutes)<input class="inp" type="number" min="0" id="tp_ot" value="'+c.onTime+'"></label>'+
+      '<label class="f">Sessions before someone can be flagged<input class="inp" type="number" min="1" id="tp_min" value="'+c.minSessions+'"></label><label class="f wide">Upsell product tags in Alpha<input class="inp" id="tp_tags" value="'+esc(c.upsellTags)+'"><span class="hint">Comma separated. Items that are not a session always count.</span></label>'+
+      '<div class="f wide"><b>Roles that run the track</b><span class="hint">Leave all unticked to count everyone clocked in.</span>'+box('tr',c.trackRoles)+'</div><div class="f wide"><b>Roles that work the till</b><span class="hint">Only these get credit for bookings, upsells and discounts. Leave all unticked for everyone.</span>'+box('tl',c.tillRoles)+'</div><div class="wide" id="tpmsg"></div>';
+    var b=$('#tp_go',el); b.disabled=false;
+    b.onclick=function(){ var pick=function(k){ return [].slice.call(el.querySelectorAll('[data-'+k+']:checked')).map(function(x){ return x.value; }); }; b.disabled=true;
+      call('alphaPerfSettings',{save:true,company:$('#tp_co',el).value,onTime:$('#tp_ot',el).value,minSessions:$('#tp_min',el).value,upsellTags:$('#tp_tags',el).value,trackRoles:pick('tr'),tillRoles:pick('tl')})
+        .then(function(){ toast('Saved'); sh.close(); S.tp.fresh=true; VIEWS.teamperf(); }).catch(function(e){ b.disabled=false; $('#tpmsg',el).innerHTML=errBox(e); }); };
+  }).catch(function(e){ $('#tpf',el).innerHTML=errBox(e); });
 }
 function reader(code, after, offline){
 var el=document.createElement('div'); el.className='sheet';
