@@ -485,7 +485,7 @@ function initials(n){ return String(n||'?').split(' ').map(function(x){return x[
 function toast(msg){ var t=document.createElement('div'); t.className='toast'; t.textContent=msg; document.body.appendChild(t); setTimeout(function(){ t.remove(); }, 2600); }
 function hasMod(m){ return !!(S.me && (S.me.modules||[]).indexOf(m)>=0); }
 function isMgr(){ return hasMod('dashboard'); }
-var VIEW_MOD={marketing:'marketing',vouchers:'cashup',mgrdocs:'mgrdocs',moneyreport:'cashreview',garage:'garage',dash:'dashboard',tasks:'tasks',checkadmin:'checkadmin',checkhistory:'checkadmin',cashup:'cashup',cashhistory:'cashreview',rota:'rota',requests:'rota',timesheets:'timesheets',staff:'staff',file:'staff',absence:'absence',docs:'docs',training:'training',conduct:'conduct',money:'money',access:'admin'};
+var VIEW_MOD={ontrack:'dashboard',marketing:'marketing',vouchers:'cashup',mgrdocs:'mgrdocs',moneyreport:'cashreview',garage:'garage',dash:'dashboard',tasks:'tasks',checkadmin:'checkadmin',checkhistory:'checkadmin',cashup:'cashup',cashhistory:'cashreview',rota:'rota',requests:'rota',timesheets:'timesheets',staff:'staff',file:'staff',absence:'absence',docs:'docs',training:'training',conduct:'conduct',money:'money',access:'admin'};
 function canView(v){ return !!VIEWS[v] && (!VIEW_MOD[v] || hasMod(VIEW_MOD[v])); }
 function stateChip(st, dueSoon){
 if (st==='Signed') return dueSoon ? '<span class="chip amb">Re-sign soon</span>' : '<span class="chip grn">Signed</span>';
@@ -569,7 +569,7 @@ var c=d.counts;
 m.innerHTML = '<div class="head"><div><div class="eyebrow">'+esc(S.me.company)+'</div><h1>Team compliance</h1><p>What needs doing before the next session.</p></div><div class="acts"><button class="btn pri" id="inv">Invite staff</button></div></div>'+
 '<div class="board"><div class="hi"><b>'+c.staff+'</b><span>Active staff</span></div><div><b>'+c.onboarding+'</b><span>Onboarding</span></div>'+
 '<div class="'+(c.outDocs?'warn':'')+'"><b>'+c.outDocs+'</b><span>Signatures due</span></div><div class="'+(c.overdueTrain?'warn':'')+'"><b>'+c.overdueTrain+'</b><span>Training expired</span></div>'+
-'<div><b>'+c.dueTrain+'</b><span>Training due 30 days</span></div><div class="'+(c.rtw?'warn':'')+'"><b>'+c.rtw+'</b><span>Right to work</span></div></div>'+dashMoneyPanels(d)+dashWorkPanels(d)+
+'<div><b>'+c.dueTrain+'</b><span>Training due 30 days</span></div><div class="'+(c.rtw?'warn':'')+'"><b>'+c.rtw+'</b><span>Right to work</span></div></div>'+'<div id="alpha_dash"></div>'+dashMoneyPanels(d)+dashWorkPanels(d)+
 '<div class="panel"><div class="sec-h"><h2>Action list</h2><span class="chip">'+d.actions.length+'</span></div>'+
 (d.actions.length ? '<ul class="list">'+d.actions.map(function(a){
 var dot = a.type==='train'?'amb':a.type==='invite'?'gold':'red';
@@ -2072,7 +2072,7 @@ ICON.access='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><pa
 function navTabs(){
 var t=[], add=function(v,l,m){ if(!m||hasMod(m)) t.push([v,l]); };
 add('dash','Dashboard','dashboard'); if(!isMgr()) t.push(['home','Home']);
-add('tasks','Tasks','tasks'); t.push(['checks','Checks']); add('cashup','Cash up','cashup'); add('vouchers','Vouchers','cashup'); t.push(['incidents','Incidents']); add('garage','Garage','garage');
+add('ontrack','Today on track','dashboard'); add('tasks','Tasks','tasks'); t.push(['checks','Checks']); add('cashup','Cash up','cashup'); add('vouchers','Vouchers','cashup'); t.push(['incidents','Incidents']); add('garage','Garage','garage');
 add('rota','Rota','rota'); if(hasMod('timesheets')&&!hasMod('rota')) t.push(['timesheets','Timesheets']);
 if(hasMod('staff')) t.push(['staff','Staff']); else if(hasMod('absence')) t.push(['absence','Absence']);
 add('contracts','Contracts','contracts');
@@ -2082,7 +2082,7 @@ if(isMgr()) t.push(['home','My portal'],['myrota','My rota and holiday'],['me','
 return t;
 }
 var NAV_GROUPS=[
-['g_ops','Operations',['tasks','checks','incidents','garage']],
+['g_ops','Operations',['ontrack','tasks','checks','incidents','garage']],
 ['g_money','Money',['cashup','vouchers','moneyreport','money']],
 ['g_mgmt','Management',['rota','timesheets','staff','absence','contracts','docs','mgrdocs','training','conduct','access']],
 ['g_mkt','Marketing',['marketing']],
@@ -3046,6 +3046,80 @@ call('marketingSettings',{save:true, url:$('#mk_url',el).value, secret:$('#mk_se
 '#mk_frame{width:100%;height:calc(100vh - 190px);min-height:600px;border:1px solid var(--line);border-radius:var(--r);background:#fff;display:block}'+
 '@media (max-width:760px){#mk_frame{height:calc(100vh - 230px);min-height:480px;border-radius:10px}}';
 document.head.appendChild(s); })();
+/* ============ TODAY ON TRACK (Alpha Flow) ============ */
+S.alpha = S.alpha || {};
+function atAddDays(ymd, n){ var d=pYmd(ymd); d.setDate(d.getDate()+n); return toYmd(d); }
+function atState(s){ return s.started&&!s.finished?['Live','red']:s.finished?['Done','']:s.soon?['Soon','amb']:['Later','']; }
+function atCats(c){ return (c||[]).filter(function(x){ return x.n; }).map(function(x){ return '<span class="chip">'+esc(x.name)+' '+x.n+'</span>'; }).join(''); }
+function atFill(s){ var pct=s.capacity?Math.min(100,Math.round(s.booked/s.capacity*100)):0; return '<div class="at-meter"><i style="width:'+pct+'%'+(pct>=100?';background:var(--red)':'')+'"></i></div><div class="hint num">'+s.booked+(s.capacity?' of '+s.capacity:'')+' booked</div>'; }
+function atNotConnected(d){
+  return '<div class="panel pad"><h2 style="margin:0 0 6px">Alpha is not connected yet</h2><p class="hint" style="margin:0 0 10px">'+(d.admin?'Add the API token from Alpha to show today\'s sessions here.':'An admin needs to connect Alpha before sessions show here.')+'</p>'+(d.admin?'<button class="btn pri" data-alset>Connect Alpha</button>':'')+'</div>';
+}
+VIEWS.ontrack = function(){
+  var m=$('#main'); busy(m); var day=S.alpha.day||toYmd(new Date());
+  call('alphaDay',{date:day}).then(drawOnTrack).catch(function(e){ m.innerHTML=errBox(e)+(S.me.access==='Admin'?'<p><button class="btn" data-alset>Alpha settings</button></p>':''); bindAlphaSet(m); });
+};
+function drawOnTrack(d){
+  var m=$('#main'); clearTimeout(S.alpha.timer);
+  if(!d.connected){ m.innerHTML='<div class="head"><div><div class="eyebrow">Alpha Flow</div><h1>Today on track</h1></div></div>'+atNotConnected(d); bindAlphaSet(m); return; }
+  var t=d.totals, today=toYmd(new Date());
+  m.innerHTML='<div class="head"><div><div class="eyebrow">Alpha Flow'+(d.live?' · updated '+hm(d.fetchedAt):'')+'</div><h1>'+(d.date===today?'Today on track':esc(dayName(d.date,true)))+'</h1><p>Sessions and drivers booked in Alpha. Registered means the driver has done their registration, checked in means they are at the venue.</p></div>'+
+    '<div class="acts"><button class="btn" id="at_prev" aria-label="Previous day">‹</button><input class="inp" type="date" id="at_day" value="'+d.date+'" style="width:auto"><button class="btn" id="at_next" aria-label="Next day">›</button>'+(d.date!==today?'<button class="btn" id="at_today">Today</button>':'')+'<button class="btn" id="at_ref">Refresh</button>'+(S.me.access==='Admin'?'<button class="btn" data-alset>Alpha settings</button>':'')+'</div></div>'+
+    '<div class="board"><div class="hi"><b class="num">'+t.sessions+'</b><span>Sessions</span></div><div><b class="num">'+t.booked+'</b><span>Drivers booked'+(t.capacity?' ('+t.capacity+' places)':'')+'</span></div>'+
+    Object.keys(t.categories).map(function(k){ return '<div><b class="num">'+t.categories[k]+'</b><span>'+esc(k)+'</span></div>'; }).join('')+
+    (d.live?'<div class="'+(t.toRegister?'warn':'')+'"><b class="num">'+t.toRegister+'</b><span>Still to register</span></div><div><b class="num">'+t.checkedIn+'</b><span>Checked in</span></div>':'<div><b class="num">'+t.registered+'</b><span>Registered</span></div>')+'</div>'+
+    '<div class="panel" style="margin-top:14px">'+(d.sessions.length?'<ul class="list at-list">'+d.sessions.map(function(s,i){ var st=atState(s), miss=Math.max(0,s.booked-s.registered);
+      return '<li class="at-s'+(s.finished?' at-done':'')+'"><button class="at-row" data-ats="'+i+'" aria-expanded="false"><span class="at-t num"><b>'+esc(s.start)+'</b>'+(s.end?'<span class="hint">'+esc(s.end)+'</span>':'')+'</span>'+
+        '<span class="grow"><b>'+esc(s.activity||s.resource||'Session')+'</b>'+(s.layout?' <span class="hint">'+esc(s.layout)+'</span>':'')+'<span class="at-chips"><span class="chip '+st[1]+'">'+st[0]+(s.started&&s.startedAt?' '+esc(s.startedAt):'')+'</span>'+atCats(s.categories)+(miss&&!s.finished?'<span class="chip amb">'+miss+' to register</span>':'')+(s.unconfirmed?'<span class="chip">'+s.unconfirmed+' unconfirmed</span>':'')+'</span></span>'+
+        '<span class="at-f">'+atFill(s)+'<div class="hint num">'+s.registered+' registered · '+s.checkedIn+' in</div></span></button>'+
+        '<div class="at-b" hidden>'+(s.bookings.length?'<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Bill</th><th>Booked by</th><th class="num">Places</th><th class="num">Registered</th><th class="num">In</th></tr></thead><tbody>'+s.bookings.map(function(b){ return '<tr><td class="num">'+esc(b.bill)+'</td><td>'+esc(b.name||'')+'</td><td class="num">'+b.places+(b.unconfirmed?' <span class="hint">('+b.unconfirmed+' unconfirmed)</span>':'')+'</td><td class="num"'+(b.registered<b.places?' style="color:var(--amber,#b86e00)"':'')+'>'+b.registered+'</td><td class="num">'+b.checkedIn+'</td></tr>'; }).join('')+'</tbody></table></div>':'<p class="hint pad" style="margin:0">No bookings on this session yet.</p>')+'</div></li>'; }).join('')+'</ul>':'<p class="pad hint">No sessions in Alpha for this day.</p>')+'</div>';
+  var go2=function(x){ S.alpha.day=x; VIEWS.ontrack(); };
+  $('#at_prev').onclick=function(){ go2(atAddDays(d.date,-1)); }; $('#at_next').onclick=function(){ go2(atAddDays(d.date,1)); };
+  $('#at_day').onchange=function(){ if(this.value) go2(this.value); }; if($('#at_today')) $('#at_today').onclick=function(){ go2(toYmd(new Date())); };
+  $('#at_ref').onclick=function(){ VIEWS.ontrack(); };
+  m.querySelectorAll('[data-ats]').forEach(function(b){ b.onclick=function(){ var body=b.nextElementSibling, open=body.hidden; body.hidden=!open; b.setAttribute('aria-expanded', open?'true':'false'); }; });
+  bindAlphaSet(m);
+  if(d.live) S.alpha.timer=setTimeout(function(){ if(S.view==='ontrack' && !document.querySelector('.at-row[aria-expanded="true"]')) VIEWS.ontrack(); }, 150000);
+}
+/* compact panel on the Dashboard */
+function alphaMountDash(){
+  var tries=0, t=setInterval(function(){ var box=$('#alpha_dash'); if(!box){ if(++tries>40) clearInterval(t); return; } clearInterval(t);
+    call('alphaDay',{date:toYmd(new Date())}).then(function(d){
+      if(!d.connected){ box.innerHTML=d.admin?'<div style="margin-top:14px">'+atNotConnected(d)+'</div>':''; bindAlphaSet(box); return; }
+      var t2=d.totals, up=d.sessions.filter(function(s){ return !s.finished; }).slice(0,5);
+      box.innerHTML='<div class="panel" style="margin-top:14px"><div class="sec-h"><h2>Today on track</h2><span style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span class="chip">'+t2.sessions+' sessions</span><span class="chip">'+t2.booked+' drivers</span>'+(t2.toRegister?'<span class="chip amb">'+t2.toRegister+' to register</span>':'')+'<button class="btn sm" id="at_all">Full day</button></span></div>'+
+        (up.length?'<ul class="list">'+up.map(function(s){ var st=atState(s); return '<li><span class="at-t num"><b>'+esc(s.start)+'</b></span><span class="grow"><b>'+esc(s.activity||s.resource||'Session')+'</b><span class="at-chips"><span class="chip '+st[1]+'">'+st[0]+'</span>'+atCats(s.categories)+(s.booked>s.registered?'<span class="chip amb">'+(s.booked-s.registered)+' to register</span>':'')+'</span></span><span class="at-f">'+atFill(s)+'</span></li>'; }).join('')+'</ul>':'<p class="pad hint" style="margin:0">'+(d.sessions.length?'All of today\'s sessions are done.':'No sessions in Alpha today.')+'</p>')+'</div>';
+      $('#at_all').onclick=function(){ S.alpha.day=toYmd(new Date()); go('ontrack'); };
+    }).catch(function(e){ box.innerHTML='<div class="panel pad" style="margin-top:14px"><b>Today on track</b><p class="hint" style="margin:4px 0 0">'+esc(e.message)+'</p></div>'; });
+  }, 250);
+}
+(function(){ var _vd=VIEWS.dash; VIEWS.dash=function(){ var r=_vd.apply(this,arguments); alphaMountDash(); return r; }; })();
+/* admin: token and venue */
+function bindAlphaSet(root){ (root||document).querySelectorAll('[data-alset]').forEach(function(b){ b.onclick=alphaSetup; }); }
+function alphaSetup(){
+  var sh=sheetOpen('<div class="sheet-in" role="dialog" style="max-width:560px"><div class="sheet-h"><div><div class="eyebrow">Alpha Flow</div><h2>Alpha connection</h2></div><button class="btn sm" id="x" style="margin-left:auto">Close</button></div>'+
+    '<div class="sheet-b pad form" id="alf"><p class="hint wide" style="margin:0">Loading...</p></div><div class="sheet-f" style="gap:8px"><button class="btn" id="al_test" disabled>Test connection</button><button class="btn pri" id="al_go" disabled>Save</button></div></div>'), el=sh.el;
+  call('alphaSettings',{}).then(function(s){
+    $('#alf',el).innerHTML='<div class="wide hint" style="margin:0">'+(s.connected?'<b style="color:var(--green)">Connected.</b> Token added '+fmt(s.tokenSetAt)+'.':'In Alpha go to venue settings, then the Integrations tab, then Add API token. Copy it and paste it below. Alpha only shows it once.')+'</div>'+
+      '<label class="f wide">API token<input class="inp" id="al_tok" type="password" autocomplete="new-password" placeholder="'+(s.connected?'Saved. Leave blank to keep it':'Paste the token from Alpha')+'"><span class="hint">Stored on the server only. Nobody can view it once saved.</span></label>'+
+      '<label class="f wide">Venue name in Alpha (optional)<input class="inp" id="al_ven" value="'+esc(s.venue||'')+'" placeholder="Leave blank for all venues"><span class="hint">Only needed if the account has more than one venue.</span></label>'+
+      (s.connected?'<label class="f wide" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="al_clr"> Remove the saved token (disconnects Alpha)</label>':'')+'<div class="wide" id="almsg"></div>';
+    $('#al_go',el).disabled=false; $('#al_test',el).disabled=!s.connected;
+  }).catch(function(e){ $('#alf',el).innerHTML=errBox(e); });
+  $('#al_go',el).onclick=function(){ var b=this; b.disabled=true;
+    call('alphaSettings',{save:true, token:$('#al_tok',el).value, venue:$('#al_ven',el).value, clearToken:!!($('#al_clr',el)&&$('#al_clr',el).checked)}).then(function(s){ $('#al_tok',el).value=''; b.disabled=false; $('#al_test',el).disabled=!s.connected; $('#almsg',el).innerHTML='<div class="ok">Saved.'+(s.connected?' Press Test connection to check it.':'')+'</div>'; })
+      .catch(function(e){ $('#almsg',el).innerHTML=errBox(e); b.disabled=false; }); };
+  $('#al_test',el).onclick=function(){ var b=this; b.disabled=true; $('#almsg',el).innerHTML='<p class="hint">Checking Alpha...</p>';
+    call('alphaTest',{}).then(function(r){ b.disabled=false; $('#almsg',el).innerHTML='<div class="ok"><b>Connected to Alpha.</b> Today: '+r.sessions+' sessions, '+r.booked+' drivers booked.'+(r.venues.length?'<br>Venues: '+esc(r.venues.join(', ')):'')+(r.activities.length?'<br>Activities: '+esc(r.activities.join(', ')):'')+(r.categories.length?'<br>Categories: '+esc(r.categories.join(', ')):'')+'</div>'; })
+      .catch(function(e){ b.disabled=false; $('#almsg',el).innerHTML=errBox(e); }); };
+}
+(function(){ var s=document.createElement('style'); s.textContent=
+  '.at-list li{padding:0;display:block}.at-row{all:unset;box-sizing:border-box;display:flex;gap:12px;align-items:center;width:100%;padding:12px 16px;cursor:pointer}.at-row:hover{background:var(--sunk)}'+
+  '.at-t{display:flex;flex-direction:column;min-width:52px}.at-t b{font-size:17px}.at-chips{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}.at-f{min-width:130px;text-align:right}'+
+  '.at-meter{height:6px;background:var(--sunk);border-radius:99px;overflow:hidden;margin-bottom:4px}.at-meter i{display:block;height:100%;background:var(--green,#1c8a4d)}'+
+  '.at-b{padding:0 16px 12px}.at-done{opacity:.6}#alpha_dash .list li{display:flex;gap:12px;align-items:center}'+
+  '@media (max-width:760px){.at-row{flex-wrap:wrap}.at-f{min-width:0;width:100%;text-align:left}.at-b .tbl{font-size:13px}}';
+  document.head.appendChild(s); })();
 function reader(code, after, offline){
 var el=document.createElement('div'); el.className='sheet';
 var who = offline?offline.name:(S.me.firstName+' '+S.me.lastName);
